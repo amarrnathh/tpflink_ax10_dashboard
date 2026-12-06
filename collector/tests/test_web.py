@@ -77,3 +77,13 @@ def test_short_dashboard_password_is_rejected(tmp_path, monkeypatch):
     monkeypatch.setenv('DATA_DIR', str(tmp_path))
     with pytest.raises(Exception, match='at least 12'):
         Config.from_env()
+
+
+def test_login_form_survives_a_second_page_load(app):
+    client = app.test_client()
+    first = client.get('/login').get_data(as_text=True)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', first).group(1)
+    client.get('/login')
+    response = client.post('/login', data={'username': 'admin', 'password': 'correct horse battery',
+                                           'csrf_token': token})
+    assert response.status_code == 302

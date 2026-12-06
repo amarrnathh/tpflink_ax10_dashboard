@@ -108,7 +108,9 @@ def create_app(cfg, poller, store) -> Flask:
         if request.method == 'POST':
             token = request.form.get('csrf_token', '')
             if not token or not hmac.compare_digest(token, session.get('login_csrf', '')):
-                app.logger.warning('Rejected dashboard login from %s: form token missing or expired', client_ip)
+                reason = 'no session cookie sent' if not request.cookies.get(app.config['SESSION_COOKIE_NAME']) \
+                    else 'form token does not match'
+                app.logger.warning('Rejected dashboard login from %s: %s', client_ip, reason)
                 error, status = 'Your login form expired. Please try again.', 400
             elif limiter.blocked(client_ip):
                 error, status = 'Too many failed attempts. Try again in 15 minutes.', 429
@@ -127,7 +129,10 @@ def create_app(cfg, poller, store) -> Flask:
                 limiter.fail(client_ip)
                 app.logger.warning('Failed dashboard login from %s', client_ip)
                 error, status = 'Invalid username or password.', 401
-        session['login_csrf'] = secrets.token_urlsafe(32)
+        # Reuse the token so a second load of /login (another tab, browser preloading) does not
+        # invalidate a form that is already open.
+        if not session.get('login_csrf'):
+            session['login_csrf'] = secrets.token_urlsafe(32)
         return render_template('login.html', error=error, csrf_token=session['login_csrf']), status
 
     @app.post('/logout')
