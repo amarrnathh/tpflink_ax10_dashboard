@@ -1,0 +1,5 @@
+tplinkrouterc6u==5.45.0
+flask==3.1.3
+waitress==3.0.2
+prometheus-client==0.26.0
+tzdata==2026.6

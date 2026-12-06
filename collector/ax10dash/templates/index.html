@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>AX10 Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 id="router-title">AX10 Dashboard</h1>
+      <span id="router-sub" class="muted"></span>
+    </div>
+    <div class="topbar-actions">
+      <span id="collector-state" class="chip">Loading…</span>
+      <button id="pause-btn" type="button" class="secondary" title="Release the router login so you can use the router's own admin page">Pause 15 min</button>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary">Sign out ({{ user }})</button>
+      </form>
+    </div>
+  </header>
+
+  <p id="banner" class="alert" hidden></p>
+
+  <section class="cards" id="cards" aria-label="Router status"></section>
+
+  <section class="panel usage-panel">
+    <div class="panel-head">
+      <div>
+        <h2>Last 24 hours: internet usage</h2>
+        <span class="muted small">Hourly download and upload between each device and the internet</span>
+      </div>
+      <div class="filters">
+        <select id="usage-device" aria-label="Device for the 24 hour graph">
+          <option value="">All devices</option>
+        </select>
+      </div>
+    </div>
+    <div class="usage-totals" id="usage-totals"></div>
+    <div id="usage-chart"></div>
+    <p class="muted small">Totals come from the router's per-device counter, which counts internet traffic only. The download/upload split is estimated from the router's live rates at each poll.</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Devices</h2>
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search name, IP or MAC" aria-label="Search devices">
+        <select id="filter" aria-label="Filter devices">
+          <option value="online">Online now</option>
+          <option value="all" id="filter-all">All seen</option>
+        </select>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="devices">
+        <thead>
+          <tr>
+            <th data-sort="name">Device</th>
+            <th data-sort="conn">Connection</th>
+            <th data-sort="ip">IP / MAC</th>
+            <th data-sort="down_bps" class="num">Live ↓</th>
+            <th data-sort="up_bps" class="num">Live ↑</th>
+            <th data-sort="wifi_pps" class="num" title="Wi-Fi packets per second from the router, including local device-to-device transfers">Wi-Fi activity</th>
+            <th data-sort="connected_since">Connected</th>
+            <th data-sort="session_bytes" class="num">This session</th>
+            <th data-sort="today_bytes" class="num">Today</th>
+            <th data-sort="last7d_bytes" class="num">7 days</th>
+            <th data-sort="last30d_bytes" class="num">30 days</th>
+            <th data-sort="retained_bytes" class="num" id="retained-head">60 days</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="muted small">Data columns are internet usage (download + upload) from the router's per-device counter. Local transfers between your devices are not in these totals; they show up under Wi-Fi activity, which is the router's Wi-Fi packet rate. "Local transfer" means many packets with almost no internet traffic.</p>
+  </section>
+
+  <dialog id="detail">
+    <div class="dialog-head">
+      <div>
+        <h2 id="detail-title"></h2>
+        <span id="detail-sub" class="muted"></span>
+      </div>
+      <button type="button" class="secondary" id="detail-close">Close</button>
+    </div>
+    <p id="detail-error" class="alert" hidden></p>
+    <h3>MAC addresses</h3>
+    <p class="muted small">Phones often use a private (randomized) MAC per Wi-Fi network, and may rotate it. Linked MACs are counted as one device; history stays per MAC, so unlinking is safe.</p>
+    <div class="table-wrap">
+      <table id="macs">
+        <thead><tr><th>MAC</th><th>Name</th><th>IP</th><th>Last seen</th><th class="num">Data (all time)</th><th>Linked</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="merge-row">
+      <label for="merge-target">Same physical device as</label>
+      <select id="merge-target"></select>
+      <button id="merge-btn" type="button" class="secondary">Merge</button>
+    </div>
+    <h3>Last 48 hours (hourly download / upload)</h3>
+    <div id="hourly"></div>
+    <h3>Last 30 days (daily)</h3>
+    <div id="daily" class="chart"></div>
+    <h3>Connection history</h3>
+    <div class="table-wrap">
+      <table id="sessions">
+        <thead><tr><th>Connected</th><th>Disconnected</th><th>Duration</th><th class="num">Download</th><th class="num">Upload</th><th class="num">Total</th><th>IP</th><th>Connection</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

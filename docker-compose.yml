@@ -1,0 +1,98 @@
+name: ax10-dashboard
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  collector:
+    <<: *hardening
+    build: ./collector
+    image: ax10-dashboard-collector:local
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    environment:
+      ROUTER_HOST: ${ROUTER_HOST:-http://192.168.0.1}
+      ROUTER_USERNAME: ${ROUTER_USERNAME:-admin}
+      ROUTER_PASSWORD: ${ROUTER_PASSWORD:?Set ROUTER_PASSWORD in .env}
+      ROUTER_CLIENT: ${ROUTER_CLIENT:-sg}
+      DASHBOARD_USERNAME: ${DASHBOARD_USERNAME:?Set DASHBOARD_USERNAME in .env}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?Set DASHBOARD_PASSWORD in .env}
+      POLL_INTERVAL: ${POLL_INTERVAL:-15}
+      RELOGIN_BACKOFF: ${RELOGIN_BACKOFF:-300}
+      AUTH_FAIL_BACKOFF: ${AUTH_FAIL_BACKOFF:-900}
+      RETENTION_DAYS: ${RETENTION_DAYS:-60}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SESSION_HOURS: ${SESSION_HOURS:-12}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - collector-data:/data
+    ports:
+      # Only the login-protected UI is published. Metrics (9120) are reachable only inside the compose network.
+      - "${BIND_ADDRESS:-0.0.0.0}:${UI_PORT:-8080}:8080"
+
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${RETENTION_DAYS:-60}d
+    read_only: true
+    cap_drop:
+      - ALL
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    # No published ports: only Grafana (on the same compose network) can query Prometheus.
+    depends_on:
+      - collector
+
+  grafana:
+    <<: *hardening
+    image: grafana/grafana-oss:13.0.2
+    environment:
+      # Admin login comes from .env. It is applied on first start only; see README to change it later.
+      GF_SECURITY_ADMIN_USER: ${DASHBOARD_USERNAME:?Set DASHBOARD_USERNAME in .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${DASHBOARD_PASSWORD:?Set DASHBOARD_PASSWORD in .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_SECURITY_COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_ALLOW_EMBEDDING: "false"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Do not download or update plugins at startup; the dashboard uses only built-in panels.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/ax10.json
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: ${TZ:-browser}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  collector-data:
+  prometheus-data:
+  grafana-data:

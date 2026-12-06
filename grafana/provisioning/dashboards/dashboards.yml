@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: ax10
+    folder: ''
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
